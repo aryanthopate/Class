@@ -30,6 +30,7 @@ function loadLocalPublicEnv(): Record<string, string> {
 const localPublicEnv = loadLocalPublicEnv();
 
 const nextConfig: NextConfig = {
+  transpilePackages: ["@classefy/shared"],
   cacheComponents: true,
   partialPrefetching: true,
   env: {
