@@ -1,36 +1,66 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Classefy
 
-## Getting Started
+*One Classroom. Everything Connected. Smarter Learning.*
 
-First, run the development server:
+Classefy is an AI-powered smart classroom and academic management platform for colleges, built on free-tier infrastructure (`Vercel Hobby` + `Render Free Web Service` + `Supabase` + `Cloudflare R2` + `OpenRouter :free` + `Groq Whisper` + `Gemini`).
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+## Monorepo Architecture
+
+```
+classefy/
+├── apps/
+│   ├── web/              # Next.js 16 (App Router) frontend -> Vercel
+│   └── api/              # Fastify TypeScript backend -> Render
+├── packages/
+│   └── shared/           # Shared TypeScript types, Zod schemas, EDL engine
+├── supabase/
+│   ├── migrations/       # Numbered SQL migrations (0001..0008) with RLS
+│   ├── tests/            # RLS audit & negative test matrix
+│   └── seed.sql          # Dev seed data
+├── render.yaml           # Render blueprint for apps/api
+└── .env.example          # Environment variable template
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Five Roles
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+1. **Institution Admin** (`/admin/*`) — Institution, departments, academic years, classrooms, GFM assignment, subjects, rooms, users, timetable, audit logs, reports.
+2. **Class Admin / GFM** (`/gfm/*`) — Permission on an existing teacher for one classroom; manages class communication without owning other teachers' content.
+3. **Teacher** (`/teacher/*`) — Incoming recordings inbox, AI Video Studio (non-destructive EDL), publishing (classroom/course/both/private), courses, materials, assignments, quizzes, attendance, live sessions.
+4. **Peon / Recording Staff** (`/peon/*`) — 5-step resumable R2 multipart upload, authorized teacher routing, schedule, history, room readiness, equipment requests.
+5. **Student** (`/student/*`) — Published recordings player (with EDL cuts & resume), classrooms, courses, assignments, server-timed quizzes, attendance, calendar, doubts, grounded AI Study Assistant.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Local Setup
 
-## Learn More
+1. **Install dependencies**
+   ```bash
+   npm install
+   ```
 
-To learn more about Next.js, take a look at the following resources:
+2. **Configure environment variables**
+   - Copy `.env.example` into:
+     - `apps/web/.env.local` (ONLY `NEXT_PUBLIC_*` variables — never put secrets here)
+     - `apps/api/.env` (all server secrets: `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_JWKS_URL`, R2 keys, AI keys, `ALLOWED_ORIGINS`)
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+3. **Apply Supabase migrations**
+   - Run `supabase/migrations/0001_*.sql` through `0008_*.sql` in order in the Supabase SQL Editor.
+   - Verify RLS coverage by running `supabase/tests/rls_test_matrix.sql`.
+   - *(Optional dev seed)* Run `supabase/seed.sql`.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+4. **Configure Cloudflare R2 CORS**
+   - Allow `PUT`, `GET`, `HEAD` from your frontend origin (`http://localhost:3000` and your Vercel domain).
+   - Expose header: `ETag` (required for browser multipart upload completion).
+   - Add a lifecycle rule to abort incomplete multipart uploads after 1–7 days.
 
-## Deploy on Vercel
+5. **Run locally**
+   ```bash
+   npm run dev:api   # Fastify API on http://localhost:4000
+   npm run dev:web   # Next.js frontend on http://localhost:3000
+   ```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Verification Commands
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```bash
+npm run build       # Builds @classefy/shared, @classefy/api, and @classefy/web
+npm run typecheck   # Strict TypeScript check across all 3 workspaces
+npm run test        # Runs API server tests + EDL engine unit tests
+```

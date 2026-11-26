@@ -8,21 +8,25 @@ Rule: no item is `[x]` without its Done-when being tested, including a negative 
 
 ## PHASE 0 — PROJECT SETUP
 
-- [ ] **0.1 Inspect repo and record current state**
+- [x] **0.1 Inspect repo and record current state**
   - What: understand existing code before changing anything.
   - How: list tree, read `package.json`, `git status`, existing routes/migrations.
   - Where: write findings to `docs/STATUS.md` → "Current state".
-  - Done-when: STATUS has an accurate summary.
-- [ ] **0.2 Scaffold app (if none)**
-  - How: Next.js App Router + TypeScript strict + Tailwind + shadcn/ui, ESLint, Prettier.
+  - Done-when: STATUS has an accurate summary. *(Done 2026-11-25)*
+- [x] **0.2 Scaffold monorepo (if none)**
+  - How: workspaces (pnpm or npm) with `apps/web` (Next.js App Router, TypeScript strict, Tailwind, shadcn/ui), `apps/api` (Node, TypeScript, Fastify), `packages/shared` (types + zod). ESLint, Prettier shared.
   - Where: repo root.
-  - Done-when: `build`, `lint`, `typecheck` pass on a clean clone.
-- [ ] **0.3 Folder structure** per ARCHITECTURE §2.
-  - Done-when: route groups `(auth) (admin) (gfm) (teacher) (peon) (student)` exist with placeholder layouts only.
-- [ ] **0.4 Env handling**
+  - Done-when: `build`, `lint`, `typecheck` pass for all three packages on a clean clone, and `web` imports a type from `shared`. *(Done 2026-11-25)*
+- [x] **0.3 Folder structure** per ARCHITECTURE §2.
+  - Done-when: web route groups `(auth) (admin) (gfm) (teacher) (peon) (student)` exist with placeholder layouts only; api has `routes/ plugins/ services/ jobs/` and a working `GET /health`. *(Done 2026-11-25)*
+- [~] **0.3a Backend foundation on Render**
+  - How: Fastify server with CORS (allow only frontend origin), JWT verification plugin (Supabase JWKS), error handler, rate limit, request logging without secrets, `/health`. Deploy to Render free web service, set env vars there.
+  - Where: `apps/api/src/plugins/*`, `render.yaml` (optional).
+  - Done-when: deployed URL returns `/health`; a call without a JWT gets 401; a call with a valid Supabase JWT returns the caller's profile; calls from a non-allowed origin are blocked; frontend shows a "waking up" state on cold start. *(Built locally; Render deploy pending keys)*
+- [x] **0.4 Env handling**
   - How: `.env.example` with every name from ARCHITECTURE §12; `.env.local` gitignored; typed env loader with zod that fails fast.
   - Where: `lib/env.ts`, `.env.example`.
-  - Done-when: app refuses to start with missing required vars and says which.
+  - Done-when: app refuses to start with missing required vars and says which. *(Done 2026-11-25)*
 - [ ] **0.5 Supabase project + CLI**
   - How: create project, install Supabase CLI, `supabase init`, link, set up local dev (`supabase start`) if Docker is available.
   - Where: `/supabase`.
@@ -104,7 +108,7 @@ Rule: no item is `[x]` without its Done-when being tested, including a negative 
 - [ ] **5.1 Migration: `recordings`, `recording_assignments`, `recording_processing_jobs`** + RLS (peon inserts own; teacher sees only own assignments; student none; admin institution).
 - [ ] **5.2 Peon dashboard**: metric cards, today's schedule (from `live_sessions` physical / `timetable_entries`), recent recordings, pending/failed.
 - [ ] **5.3 `POST /api/uploads/init`**: auth, role check, classroom authorization, file validation, create recording row, create R2 multipart, return part URLs.
-  - Where: `app/api/uploads/init/route.ts`, `lib/r2/*`.
+  - Where: `apps/api/src/routes/uploads.ts`, `apps/api/src/services/r2.ts` (backend, not the frontend).
 - [ ] **5.4 Multipart upload client**: parallel parts, per-part retry with backoff, progress, resume via part listing, abort, failure reason UI. Works on mobile Safari/Chrome.
   - Where: `features/recordings/upload/*`.
 - [ ] **5.5 `POST /api/uploads/complete`** finalizes, stores size/checksum, sets `uploaded`.

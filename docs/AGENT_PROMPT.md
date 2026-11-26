@@ -41,12 +41,15 @@ The owner is a solo developer building on **free tiers only**. Never introduce a
 11. Every important academic action is written to `audit_logs`.
 12. Institution data is isolated. Authorization is enforced by **Supabase RLS and server checks**, never by hidden buttons alone.
 13. Students only see content that is published AND they are authorized for.
+14. Frontend and backend are **separate deployables** in one monorepo (`apps/web` on Vercel, `apps/api` on Render). The frontend never holds secrets and never uses the service role key. The backend verifies the Supabase JWT on every request. Render free services sleep after inactivity, so simple reads and realtime go directly from the frontend to Supabase under RLS, and only privileged or complex operations go through the backend. The frontend must show a friendly "waking up" state for the first slow backend call.
 
 ## 4. FIXED TECH STACK (FREE TIER)
 
 | Layer | Choice |
 |---|---|
-| Web app | Next.js (App Router) + TypeScript + Tailwind + shadcn/ui, hosted on Vercel Hobby |
+| Frontend | Next.js (App Router) + TypeScript + Tailwind + shadcn/ui on **Vercel Hobby**. UI only: no secrets, no business logic, no privileged DB access. |
+| Backend API | **Separate service** on **Render** (free web service): Node.js + TypeScript + Fastify. Holds the Supabase service role key, R2 keys, AI keys, LiveKit secrets. Does presigned URLs, authorization-heavy mutations, AI calls, job orchestration. |
+| Shared code | Monorepo package `packages/shared`: TypeScript types and zod schemas used by both apps |
 | Auth, DB, realtime | Supabase (Auth, Postgres, RLS, Realtime) |
 | Video and file storage | **Cloudflare R2** (S3-compatible) via presigned multipart upload and signed playback URLs. Do NOT put lecture videos in Supabase Storage (free plan is small). Small images and avatars may use Supabase Storage. |
 | AI text | OpenRouter, free (`:free`) models only, behind one provider wrapper with retry, fallback and rate-limit handling |

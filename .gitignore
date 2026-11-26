@@ -4,14 +4,15 @@ node_modules/
 .pnp.js
 
 # testing
-/coverage
+coverage/
 
 # next.js
-/.next/
-/out/
+**/.next/
+**/out/
 
-# production
-/build
+# build outputs
+**/dist/
+**/build/
 
 # misc
 .DS_Store
@@ -24,6 +25,7 @@ yarn-debug.log*
 yarn-error.log*
 
 # local env files
+.env
 .env*.local
 .env.local
 .env.development.local
