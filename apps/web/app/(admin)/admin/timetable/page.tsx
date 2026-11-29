@@ -33,6 +33,7 @@ export default function AdminTimetablePage() {
   const [rooms, setRooms] = useState<Array<{ id: string; name: string }>>([]);
 
   const [open, setOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [day, setDay] = useState("1");
   const [startTime, setStartTime] = useState("09:00");
   const [endTime, setEndTime] = useState("10:00");
@@ -92,30 +93,35 @@ export default function AdminTimetablePage() {
   }, []);
 
   const handleCreate = async () => {
-    if (!classroomId || !subjectId || !teacherId) return;
-    const supabase = createClient();
-    const { data: userData } = await supabase.auth.getUser();
-    if (!userData.user) return;
-    const { data: prof } = await supabase.from("profiles").select("institution_id").eq("id", userData.user.id).single();
-    if (!prof) return;
+    if (saving || !classroomId || !subjectId || !teacherId) return;
+    setSaving(true);
+    try {
+      const supabase = createClient();
+      const { data: userData } = await supabase.auth.getUser();
+      if (!userData.user) return;
+      const { data: prof } = await supabase.from("profiles").select("institution_id").eq("id", userData.user.id).single();
+      if (!prof) return;
 
-    const { error } = await supabase.from("timetable_entries").insert({
-      institution_id: prof.institution_id,
-      classroom_id: classroomId,
-      subject_id: subjectId,
-      teacher_id: teacherId,
-      room_id: roomId || null,
-      day_of_week: Number(day),
-      start_time: startTime,
-      end_time: endTime,
-    });
-    if (error) {
-      toast({ title: "Failed", description: error.message, tone: "error" });
-      return;
+      const { error } = await supabase.from("timetable_entries").insert({
+        institution_id: prof.institution_id,
+        classroom_id: classroomId,
+        subject_id: subjectId,
+        teacher_id: teacherId,
+        room_id: roomId || null,
+        day_of_week: Number(day),
+        start_time: startTime,
+        end_time: endTime,
+      });
+      if (error) {
+        toast({ title: "Failed", description: error.message, tone: "error" });
+        return;
+      }
+      setOpen(false);
+      toast({ title: "Timetable slot added", tone: "success" });
+      await load();
+    } finally {
+      setSaving(false);
     }
-    setOpen(false);
-    toast({ title: "Timetable slot added", tone: "success" });
-    void load();
   };
 
   return (
@@ -162,7 +168,9 @@ export default function AdminTimetablePage() {
         footer={
           <>
             <Button variant="outline" size="sm" onClick={() => setOpen(false)}>Cancel</Button>
-            <Button size="sm" onClick={() => void handleCreate()}>Add Slot</Button>
+            <Button size="sm" disabled={saving || !classroomId || !subjectId || !teacherId} onClick={() => void handleCreate()}>
+              {saving ? "Adding..." : "Add Slot"}
+            </Button>
           </>
         }
       >

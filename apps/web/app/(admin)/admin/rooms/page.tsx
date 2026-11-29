@@ -23,6 +23,7 @@ export default function AdminRoomsPage() {
   const { toast } = useToast();
   const [rooms, setRooms] = useState<RoomRow[]>([]);
   const [open, setOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [name, setName] = useState("");
   const [building, setBuilding] = useState("");
   const [capacity, setCapacity] = useState("60");
@@ -43,29 +44,34 @@ export default function AdminRoomsPage() {
   }, []);
 
   const handleCreate = async () => {
-    if (!name.trim()) return;
-    const supabase = createClient();
-    const { data: userData } = await supabase.auth.getUser();
-    if (!userData.user) return;
-    const { data: prof } = await supabase.from("profiles").select("institution_id").eq("id", userData.user.id).single();
-    if (!prof) return;
+    if (saving || !name.trim()) return;
+    setSaving(true);
+    try {
+      const supabase = createClient();
+      const { data: userData } = await supabase.auth.getUser();
+      if (!userData.user) return;
+      const { data: prof } = await supabase.from("profiles").select("institution_id").eq("id", userData.user.id).single();
+      if (!prof) return;
 
-    const { error } = await supabase.from("rooms").insert({
-      institution_id: prof.institution_id,
-      name: name.trim(),
-      building: building.trim() || null,
-      capacity: Number(capacity) || 60,
-      has_recording_rig: hasRig,
-    });
-    if (error) {
-      toast({ title: "Failed", description: error.message, tone: "error" });
-      return;
+      const { error } = await supabase.from("rooms").insert({
+        institution_id: prof.institution_id,
+        name: name.trim(),
+        building: building.trim() || null,
+        capacity: Number(capacity) || 60,
+        has_recording_rig: hasRig,
+      });
+      if (error) {
+        toast({ title: "Failed", description: error.message, tone: "error" });
+        return;
+      }
+      setOpen(false);
+      setName("");
+      setBuilding("");
+      toast({ title: "Room added", tone: "success" });
+      await load();
+    } finally {
+      setSaving(false);
     }
-    setOpen(false);
-    setName("");
-    setBuilding("");
-    toast({ title: "Room added", tone: "success" });
-    void load();
   };
 
   return (
@@ -106,7 +112,9 @@ export default function AdminRoomsPage() {
         footer={
           <>
             <Button variant="outline" size="sm" onClick={() => setOpen(false)}>Cancel</Button>
-            <Button size="sm" onClick={() => void handleCreate()}>Add Room</Button>
+            <Button size="sm" disabled={saving || !name.trim()} onClick={() => void handleCreate()}>
+              {saving ? "Adding..." : "Add Room"}
+            </Button>
           </>
         }
       >

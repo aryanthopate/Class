@@ -22,6 +22,7 @@ export default function AdminDepartmentsPage() {
   const [depts, setDepts] = useState<DeptRow[]>([]);
   const [teachers, setTeachers] = useState<Array<{ id: string; full_name: string }>>([]);
   const [open, setOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [name, setName] = useState("");
   const [code, setCode] = useState("");
   const [hodId, setHodId] = useState("");
@@ -59,31 +60,36 @@ export default function AdminDepartmentsPage() {
   ];
 
   const handleAdd = async () => {
-    if (!name.trim() || !code.trim()) return;
-    const supabase = createClient();
-    const { data: userData } = await supabase.auth.getUser();
-    if (!userData.user) return;
-    const { data: prof } = await supabase.from("profiles").select("institution_id").eq("id", userData.user.id).single();
-    if (!prof) return;
+    if (saving || !name.trim() || !code.trim()) return;
+    setSaving(true);
+    try {
+      const supabase = createClient();
+      const { data: userData } = await supabase.auth.getUser();
+      if (!userData.user) return;
+      const { data: prof } = await supabase.from("profiles").select("institution_id").eq("id", userData.user.id).single();
+      if (!prof) return;
 
-    const { error } = await supabase.from("departments").insert({
-      institution_id: prof.institution_id,
-      name: name.trim(),
-      code: code.trim().toUpperCase(),
-      hod_id: hodId || null,
-    });
+      const { error } = await supabase.from("departments").insert({
+        institution_id: prof.institution_id,
+        name: name.trim(),
+        code: code.trim().toUpperCase(),
+        hod_id: hodId || null,
+      });
 
-    if (error) {
-      toast({ title: "Failed", description: error.message, tone: "error" });
-      return;
+      if (error) {
+        toast({ title: "Failed", description: error.message, tone: "error" });
+        return;
+      }
+
+      setOpen(false);
+      setName("");
+      setCode("");
+      setHodId("");
+      toast({ title: "Department created", tone: "success" });
+      await loadData();
+    } finally {
+      setSaving(false);
     }
-
-    setOpen(false);
-    setName("");
-    setCode("");
-    setHodId("");
-    toast({ title: "Department created", tone: "success" });
-    void loadData();
   };
 
   return (
@@ -115,7 +121,9 @@ export default function AdminDepartmentsPage() {
         footer={
           <>
             <Button variant="outline" size="sm" onClick={() => setOpen(false)}>Cancel</Button>
-            <Button size="sm" onClick={() => void handleAdd()}>Create</Button>
+            <Button size="sm" disabled={saving || !name.trim() || !code.trim()} onClick={() => void handleAdd()}>
+              {saving ? "Creating..." : "Create"}
+            </Button>
           </>
         }
       >

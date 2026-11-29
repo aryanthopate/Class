@@ -33,6 +33,7 @@ export default function AdminSubjectsPage() {
   const [name, setName] = useState("");
   const [code, setCode] = useState("");
   const [deptId, setDeptId] = useState("");
+  const [saving, setSaving] = useState(false);
 
   const [selSubjectId, setSelSubjectId] = useState("");
   const [selClassroomId, setSelClassroomId] = useState("");
@@ -97,28 +98,33 @@ export default function AdminSubjectsPage() {
   }, []);
 
   const handleCreateSubject = async () => {
-    if (!name.trim() || !code.trim() || !deptId) return;
-    const supabase = createClient();
-    const { data: userData } = await supabase.auth.getUser();
-    if (!userData.user) return;
-    const { data: prof } = await supabase.from("profiles").select("institution_id").eq("id", userData.user.id).single();
-    if (!prof) return;
+    if (saving || !name.trim() || !code.trim() || !deptId) return;
+    setSaving(true);
+    try {
+      const supabase = createClient();
+      const { data: userData } = await supabase.auth.getUser();
+      if (!userData.user) return;
+      const { data: prof } = await supabase.from("profiles").select("institution_id").eq("id", userData.user.id).single();
+      if (!prof) return;
 
-    const { error } = await supabase.from("subjects").insert({
-      institution_id: prof.institution_id,
-      department_id: deptId,
-      name: name.trim(),
-      code: code.trim().toUpperCase(),
-    });
-    if (error) {
-      toast({ title: "Failed", description: error.message, tone: "error" });
-      return;
+      const { error } = await supabase.from("subjects").insert({
+        institution_id: prof.institution_id,
+        department_id: deptId,
+        name: name.trim(),
+        code: code.trim().toUpperCase(),
+      });
+      if (error) {
+        toast({ title: "Failed", description: error.message, tone: "error" });
+        return;
+      }
+      setCreateOpen(false);
+      setName("");
+      setCode("");
+      toast({ title: "Subject created", tone: "success" });
+      await loadData();
+    } finally {
+      setSaving(false);
     }
-    setCreateOpen(false);
-    setName("");
-    setCode("");
-    toast({ title: "Subject created", tone: "success" });
-    void loadData();
   };
 
   const handleAssignTeacher = async () => {
@@ -210,7 +216,9 @@ export default function AdminSubjectsPage() {
         footer={
           <>
             <Button variant="outline" size="sm" onClick={() => setCreateOpen(false)}>Cancel</Button>
-            <Button size="sm" onClick={() => void handleCreateSubject()}>Create</Button>
+            <Button size="sm" disabled={saving || !name.trim() || !code.trim() || !deptId} onClick={() => void handleCreateSubject()}>
+              {saving ? "Creating..." : "Create"}
+            </Button>
           </>
         }
       >

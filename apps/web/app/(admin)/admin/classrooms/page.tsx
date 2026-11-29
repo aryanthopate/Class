@@ -34,6 +34,8 @@ export default function AdminClassroomsPage() {
   const [gfmModal, setGfmModal] = useState<ClassroomRow | null>(null);
   const [selectedTeacherId, setSelectedTeacherId] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [assigningGfm, setAssigningGfm] = useState(false);
   const [newName, setNewName] = useState("");
   const [newDiv, setNewDiv] = useState("A");
 
@@ -99,89 +101,106 @@ export default function AdminClassroomsPage() {
   };
 
   const handleAssignGfm = async () => {
-    if (!gfmModal || !selectedTeacherId) return;
-    const supabase = createClient();
-    const { data: userData } = await supabase.auth.getUser();
-    if (!userData.user) return;
-    const { data: prof } = await supabase
-      .from("profiles")
-      .select("institution_id")
-      .eq("id", userData.user.id)
-      .single();
-    if (!prof) return;
+    if (assigningGfm || !gfmModal || !selectedTeacherId) return;
+    setAssigningGfm(true);
+    try {
+      const supabase = createClient();
+      const { data: userData } = await supabase.auth.getUser();
+      if (!userData.user) return;
+      const { data: prof } = await supabase
+        .from("profiles")
+        .select("institution_id")
+        .eq("id", userData.user.id)
+        .single();
+      if (!prof) return;
 
-    await supabase.from("classroom_roles").upsert(
-      {
-        institution_id: prof.institution_id,
-        classroom_id: gfmModal.id,
-        teacher_id: selectedTeacherId,
-        role: "gfm",
-      },
-      { onConflict: "classroom_id,teacher_id,role" }
-    );
+      const { error } = await supabase.from("classroom_roles").upsert(
+        {
+          institution_id: prof.institution_id,
+          classroom_id: gfmModal.id,
+          teacher_id: selectedTeacherId,
+          role: "gfm",
+        },
+        { onConflict: "classroom_id,teacher_id,role" }
+      );
+      if (error) {
+        toast({ title: "Failed", description: error.message, tone: "error" });
+        return;
+      }
 
-    const teacherName = teachers.find((t) => t.id === selectedTeacherId)?.full_name ?? "Assigned";
-    setRows((prev) =>
-      prev.map((r) => (r.id === gfmModal.id ? { ...r, gfmName: teacherName } : r))
-    );
-    toast({ title: "GFM assigned", description: `${teacherName} is now GFM for ${gfmModal.name}.`, tone: "success" });
-    setGfmModal(null);
+      const teacherName = teachers.find((t) => t.id === selectedTeacherId)?.full_name ?? "Assigned";
+      setRows((prev) =>
+        prev.map((r) => (r.id === gfmModal.id ? { ...r, gfmName: teacherName } : r))
+      );
+      toast({ title: "GFM assigned", description: `${teacherName} is now GFM for ${gfmModal.name}.`, tone: "success" });
+      setGfmModal(null);
+    } finally {
+      setAssigningGfm(false);
+    }
   };
 
   const handleCreateClassroom = async () => {
-    if (!newName.trim()) return;
-    const supabase = createClient();
-    const { data: userData } = await supabase.auth.getUser();
-    if (!userData.user) return;
-    const { data: prof } = await supabase.from("profiles").select("institution_id").eq("id", userData.user.id).single();
-    if (!prof) return;
+    if (creating || !newName.trim()) return;
+    setCreating(true);
+    try {
+      const supabase = createClient();
+      const { data: userData } = await supabase.auth.getUser();
+      if (!userData.user) return;
+      const { data: prof } = await supabase.from("profiles").select("institution_id").eq("id", userData.user.id).single();
+      if (!prof) return;
 
-    // Ensure at least one department & academic year exist
-    let { data: dept } = await supabase.from("departments").select("id").limit(1).maybeSingle();
-    if (!dept) {
-      const { data: createdDept } = await supabase
-        .from("departments")
-        .insert({ institution_id: prof.institution_id, name: "General", code: "GEN" })
-        .select("id")
-        .single();
-      dept = createdDept;
+      // Ensure at least one department & academic year exist
+      let { data: dept } = await supabase.from("departments").select("id").limit(1).maybeSingle();
+      if (!dept) {
+        const { data: createdDept } = await supabase
+          .from("departments")
+          .insert({ institution_id: prof.institution_id, name: "General", code: "GEN" })
+          .select("id")
+          .single();
+        dept = createdDept;
+      }
+
+      let { data: ay } = await supabase.from("academic_years").select("id").limit(1).maybeSingle();
+      if (!ay) {
+        const { data: createdAy } = await supabase
+          .from("academic_years")
+          .insert({
+            institution_id: prof.institution_id,
+            name: "2026-27",
+            start_date: "2026-07-01",
+            end_date: "2027-05-31",
+            is_current: true,
+          })
+          .select("id")
+          .single();
+        ay = createdAy;
+      }
+
+      const joinCode = `CLS-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
+      const { error } = await supabase.from("classrooms").insert({
+        institution_id: prof.institution_id,
+        department_id: dept!.id,
+        academic_year_id: ay!.id,
+        name: newName.trim(),
+        division: newDiv.trim() || "A",
+        join_code: joinCode,
+      });
+
+      if (error) {
+        const msg = error.message.includes("duplicate key")
+          ? "A classroom with this name already exists."
+          : error.message;
+        toast({ title: "Failed", description: msg, tone: "error" });
+        return;
+      }
+
+      setCreateOpen(false);
+      setNewName("");
+      toast({ title: "Classroom created", description: `Join code: ${joinCode}`, tone: "success" });
+      await loadData();
+    } finally {
+      setCreating(false);
     }
-
-    let { data: ay } = await supabase.from("academic_years").select("id").limit(1).maybeSingle();
-    if (!ay) {
-      const { data: createdAy } = await supabase
-        .from("academic_years")
-        .insert({
-          institution_id: prof.institution_id,
-          name: "2026-27",
-          start_date: "2026-07-01",
-          end_date: "2027-05-31",
-          is_current: true,
-        })
-        .select("id")
-        .single();
-      ay = createdAy;
-    }
-
-    const joinCode = `CLS-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
-    const { error } = await supabase.from("classrooms").insert({
-      institution_id: prof.institution_id,
-      department_id: dept!.id,
-      academic_year_id: ay!.id,
-      name: newName.trim(),
-      division: newDiv.trim() || "A",
-      join_code: joinCode,
-    });
-
-    if (error) {
-      toast({ title: "Failed", description: error.message, tone: "error" });
-      return;
-    }
-
-    setCreateOpen(false);
-    setNewName("");
-    toast({ title: "Classroom created", description: `Join code: ${joinCode}`, tone: "success" });
-    void loadData();
   };
 
   const columns: ColumnDef<ClassroomRow>[] = [
@@ -266,7 +285,9 @@ export default function AdminClassroomsPage() {
         footer={
           <>
             <Button variant="outline" size="sm" onClick={() => setCreateOpen(false)}>Cancel</Button>
-            <Button size="sm" onClick={() => void handleCreateClassroom()}>Create</Button>
+            <Button size="sm" disabled={creating || !newName.trim()} onClick={() => void handleCreateClassroom()}>
+              {creating ? "Creating..." : "Create"}
+            </Button>
           </>
         }
       >
@@ -290,7 +311,9 @@ export default function AdminClassroomsPage() {
         footer={
           <>
             <Button variant="outline" size="sm" onClick={() => setGfmModal(null)}>Cancel</Button>
-            <Button size="sm" onClick={() => void handleAssignGfm()}>Save GFM</Button>
+            <Button size="sm" disabled={assigningGfm || !selectedTeacherId} onClick={() => void handleAssignGfm()}>
+              {assigningGfm ? "Saving..." : "Save GFM"}
+            </Button>
           </>
         }
       >

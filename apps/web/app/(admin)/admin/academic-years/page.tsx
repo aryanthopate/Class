@@ -23,6 +23,7 @@ export default function AdminAcademicYearsPage() {
   const { toast } = useToast();
   const [years, setYears] = useState<AcademicYearRow[]>([]);
   const [open, setOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [name, setName] = useState("2026-27");
   const [startDate, setStartDate] = useState("2026-07-01");
   const [endDate, setEndDate] = useState("2027-05-31");
@@ -42,26 +43,32 @@ export default function AdminAcademicYearsPage() {
   }, []);
 
   const handleCreate = async () => {
-    const supabase = createClient();
-    const { data: userData } = await supabase.auth.getUser();
-    if (!userData.user) return;
-    const { data: prof } = await supabase.from("profiles").select("institution_id").eq("id", userData.user.id).single();
-    if (!prof) return;
+    if (saving || !name.trim()) return;
+    setSaving(true);
+    try {
+      const supabase = createClient();
+      const { data: userData } = await supabase.auth.getUser();
+      if (!userData.user) return;
+      const { data: prof } = await supabase.from("profiles").select("institution_id").eq("id", userData.user.id).single();
+      if (!prof) return;
 
-    const { error } = await supabase.from("academic_years").insert({
-      institution_id: prof.institution_id,
-      name: name.trim(),
-      start_date: startDate,
-      end_date: endDate,
-      is_current: years.length === 0,
-    });
-    if (error) {
-      toast({ title: "Failed", description: error.message, tone: "error" });
-      return;
+      const { error } = await supabase.from("academic_years").insert({
+        institution_id: prof.institution_id,
+        name: name.trim(),
+        start_date: startDate,
+        end_date: endDate,
+        is_current: years.length === 0,
+      });
+      if (error) {
+        toast({ title: "Failed", description: error.message, tone: "error" });
+        return;
+      }
+      setOpen(false);
+      toast({ title: "Academic year created", tone: "success" });
+      await load();
+    } finally {
+      setSaving(false);
     }
-    setOpen(false);
-    toast({ title: "Academic year created", tone: "success" });
-    void load();
   };
 
   return (
@@ -103,7 +110,9 @@ export default function AdminAcademicYearsPage() {
         footer={
           <>
             <Button variant="outline" size="sm" onClick={() => setOpen(false)}>Cancel</Button>
-            <Button size="sm" onClick={() => void handleCreate()}>Create</Button>
+            <Button size="sm" disabled={saving || !name.trim()} onClick={() => void handleCreate()}>
+              {saving ? "Creating..." : "Create"}
+            </Button>
           </>
         }
       >
