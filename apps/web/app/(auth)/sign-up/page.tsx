@@ -216,7 +216,7 @@ function SignUpInner() {
         {mode === "staff" && (
           <>
             <div>
-              <label className="mb-1 block font-medium">Institution Invite Code *</label>
+              <label className="mb-1 block font-medium">Staff Invite Code *</label>
               <input
                 required
                 value={inviteCode}
@@ -224,6 +224,9 @@ function SignUpInner() {
                 placeholder="TCH-XXXX or STF-XXXX"
                 className="h-9 w-full rounded-md border border-input bg-background px-3 font-mono text-sm uppercase tracking-wider"
               />
+              <p className="mt-1 text-[11px] text-muted-foreground">
+                Ask your Institution Admin to generate a <code className="font-mono">TCH-</code> or <code className="font-mono">STF-</code> invite code in Users &amp; Roles (not the Institution Short Code).
+              </p>
             </div>
             <div>
               <label className="mb-1 block font-medium">Employee / Staff ID (optional)</label>

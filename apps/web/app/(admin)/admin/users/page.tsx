@@ -53,6 +53,7 @@ export default function AdminUsersPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [role, setRole] = useState<UserRole>("teacher");
+  const [createError, setCreateError] = useState<string | null>(null);
 
   const [inviteRole, setInviteRole] = useState<"teacher" | "peon">("teacher");
   const [maxUses, setMaxUses] = useState("25");
@@ -169,7 +170,24 @@ export default function AdminUsersPage() {
   };
 
   const handleCreate = async () => {
-    if (!fullName.trim() || !email.trim()) return;
+    setCreateError(null);
+    const trimmedName = fullName.trim();
+    const trimmedEmail = email.trim();
+    const trimmedPassword = password.trim();
+
+    if (trimmedName.length < 2) {
+      setCreateError("Full name must be at least 2 characters.");
+      return;
+    }
+    if (!trimmedEmail || !trimmedEmail.includes("@")) {
+      setCreateError("Enter a valid email address.");
+      return;
+    }
+    if (trimmedPassword.length > 0 && trimmedPassword.length < 8) {
+      setCreateError("Password must be at least 8 characters (or leave blank to auto-generate).");
+      return;
+    }
+
     setCreating(true);
     try {
       const token = await getToken();
@@ -178,20 +196,23 @@ export default function AdminUsersPage() {
         token,
         onWakingUp: setWakingUp,
         body: JSON.stringify({
-          fullName,
-          email,
+          fullName: trimmedName,
+          email: trimmedEmail,
           role,
-          password: password.trim() || undefined,
+          password: trimmedPassword || undefined,
         }),
       });
       setOpen(false);
       setFullName("");
       setEmail("");
       setPassword("");
+      setCreateError(null);
       toast({ title: "User created", tone: "success" });
       await loadData();
     } catch (err) {
-      toast({ title: "Failed", description: err instanceof Error ? err.message : "Error", tone: "error" });
+      const msg = err instanceof Error ? err.message : "Error";
+      setCreateError(msg);
+      toast({ title: "Failed", description: msg, tone: "error" });
     } finally {
       setCreating(false);
     }
@@ -400,11 +421,14 @@ export default function AdminUsersPage() {
 
       <Modal
         open={open}
-        onClose={() => setOpen(false)}
+        onClose={() => {
+          setOpen(false);
+          setCreateError(null);
+        }}
         title="Create User"
         footer={
           <>
-            <Button variant="outline" size="sm" onClick={() => setOpen(false)}>Cancel</Button>
+            <Button variant="outline" size="sm" onClick={() => { setOpen(false); setCreateError(null); }}>Cancel</Button>
             <Button size="sm" disabled={creating} onClick={() => void handleCreate()}>
               {creating ? "Creating..." : "Create User"}
             </Button>
@@ -412,17 +436,23 @@ export default function AdminUsersPage() {
         }
       >
         <div className="space-y-3 text-xs">
+          {createError && (
+            <div role="alert" className="rounded-md border border-red-200 bg-red-50 p-2.5 text-xs text-[#DC5353]">
+              {createError}
+            </div>
+          )}
           <div>
-            <label className="mb-1 block font-medium">Full Name</label>
+            <label className="mb-1 block font-medium">Full Name *</label>
             <input value={fullName} onChange={(e) => setFullName(e.target.value)} className="h-9 w-full rounded-md border border-input bg-background px-3" />
           </div>
           <div>
-            <label className="mb-1 block font-medium">Email</label>
+            <label className="mb-1 block font-medium">Email *</label>
             <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} className="h-9 w-full rounded-md border border-input bg-background px-3" />
           </div>
           <div>
             <label className="mb-1 block font-medium">Temporary Password</label>
-            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} className="h-9 w-full rounded-md border border-input bg-background px-3" />
+            <input type="password" minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Min 8 characters (or leave blank)" className="h-9 w-full rounded-md border border-input bg-background px-3" />
+            <p className="mt-1 text-[11px] text-muted-foreground">Leave blank to auto-generate, or enter at least 8 characters.</p>
           </div>
           <div>
             <label className="mb-1 block font-medium">Role</label>

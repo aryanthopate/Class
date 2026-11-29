@@ -5,10 +5,17 @@ import { getServiceSupabaseClient } from "../services/supabase.js";
 import { writeApiAudit } from "../services/audit.js";
 
 const createUserSchema = z.object({
-  email: z.string().email(),
-  fullName: z.string().min(2).max(120),
+  email: z.string().trim().toLowerCase().email(),
+  fullName: z.string().trim().min(2).max(120),
   role: userRoleSchema,
-  password: z.string().min(8).max(128).optional(),
+  password: z
+    .string()
+    .trim()
+    .optional()
+    .transform((v) => (v && v.length > 0 ? v : undefined))
+    .refine((v) => v === undefined || (v.length >= 8 && v.length <= 128), {
+      message: "Password must be between 8 and 128 characters",
+    }),
   classroomId: z.string().uuid().optional(),
 });
 
@@ -51,10 +58,12 @@ export async function adminRoutes(app: FastifyInstance) {
         role: input.role,
         full_name: input.fullName,
         email: input.email,
+        approval_status: "approved",
         is_active: true,
       });
 
       if (profErr) {
+        await supabase.auth.admin.deleteUser(newUserId).catch(() => {});
         return reply.code(500).send({ error: profErr.message });
       }
 

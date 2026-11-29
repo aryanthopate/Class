@@ -7,7 +7,20 @@ export class ApiClientError extends Error {
   details?: unknown;
 
   constructor(status: number, payload: ApiErrorPayload) {
-    super(payload.error);
+    const detailText =
+      Array.isArray(payload.details) && payload.details.length > 0
+        ? ": " +
+          payload.details
+            .map((d: unknown) => {
+              if (typeof d === "object" && d !== null && "message" in d) {
+                const item = d as { path?: string; message?: string };
+                return item.path ? `${item.path} (${item.message})` : String(item.message);
+              }
+              return String(d);
+            })
+            .join(", ")
+        : "";
+    super(`${payload.error}${detailText}`);
     this.name = "ApiClientError";
     this.status = status;
     this.code = payload.code;
