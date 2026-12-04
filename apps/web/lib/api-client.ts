@@ -62,7 +62,7 @@ export async function apiFetch<T>(
     const res = await fetch(url, {
       ...rest,
       headers: {
-        "Content-Type": "application/json",
+        ...(rest.body !== undefined ? { "Content-Type": "application/json" } : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...headers,
       },

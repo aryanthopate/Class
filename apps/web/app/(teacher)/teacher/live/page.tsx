@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CalendarClock, Play, Plus, Radio, Square, Tv, Video } from "lucide-react";
+import { CalendarClock, Play, Plus, Radio, Square, Trash2, Tv, Video } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { EmptyState, SkeletonCard } from "@/components/shared/states";
@@ -32,6 +32,7 @@ export default function TeacherLivePage() {
   const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const [assignments, setAssignments] = useState<
     Array<{ classroomId: string; classroomName: string; subjectId: string; subjectLabel: string }>
@@ -185,6 +186,29 @@ export default function TeacherLivePage() {
     }
   };
 
+  const handleDeleteSession = async (id: string, sessionTitle: string) => {
+    if (deletingId) return;
+    setDeletingId(id);
+    try {
+      const supabase = createClient();
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData.session?.access_token;
+      if (!token) throw new Error("Not authenticated");
+
+      await apiFetch(`/api/live/sessions/${id}`, { method: "DELETE", token });
+      setSessions((prev) => prev.filter((s) => s.id !== id));
+      toast({ title: "Session deleted", description: sessionTitle, tone: "info" });
+    } catch (err) {
+      toast({
+        title: "Delete failed",
+        description: err instanceof Error ? err.message : "Could not delete session",
+        tone: "error",
+      });
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
   return (
     <div>
       <PageHeader
@@ -253,6 +277,16 @@ export default function TeacherLivePage() {
                     <Button size="sm" variant="outline">Open Recording Inbox</Button>
                   </Link>
                 )}
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={deletingId === s.id}
+                  onClick={() => void handleDeleteSession(s.id, s.title)}
+                  className="text-[#DC5353] hover:text-[#DC5353]"
+                  title="Delete session"
+                >
+                  <Trash2 className="size-3.5" />
+                </Button>
               </div>
             </div>
           ))}

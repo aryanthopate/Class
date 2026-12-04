@@ -301,4 +301,49 @@ export async function liveRoutes(app: FastifyInstance) {
       return { recordingId: rec.id, assignmentId: assign.id };
     }
   );
+
+  app.delete(
+    "/api/live/sessions/:id",
+    { preHandler: [app.authenticate] },
+    async (request, reply) => {
+      const { profile } = request.auth!;
+      const { id } = z.object({ id: uuidLike }).parse(request.params);
+      const supabase = getServiceSupabaseClient();
+
+      const { data: session } = await supabase
+        .from("live_sessions")
+        .select("id, institution_id, teacher_id, title")
+        .eq("id", id)
+        .eq("institution_id", profile.institution_id)
+        .single();
+
+      if (!session) {
+        return reply.code(404).send({ error: "Live session not found." });
+      }
+      if (profile.role !== "admin" && session.teacher_id !== profile.id) {
+        return reply.code(403).send({ error: "Only the session teacher or admin can delete this session." });
+      }
+
+      const { error: delErr } = await supabase
+        .from("live_sessions")
+        .delete()
+        .eq("id", id)
+        .eq("institution_id", profile.institution_id);
+
+      if (delErr) {
+        return reply.code(500).send({ error: delErr.message });
+      }
+
+      await writeApiAudit({
+        institutionId: profile.institution_id,
+        actorId: profile.id,
+        action: "live_session.deleted",
+        entityType: "live_session",
+        entityId: id,
+        meta: { title: session.title },
+      });
+
+      return { deleted: true, id };
+    }
+  );
 }

@@ -5,7 +5,7 @@ import {
   recordingRespondSchema,
   recordingSubmitSchema,
 } from "@classefy/shared";
-import { getR2SignedPlaybackUrl } from "../services/r2.js";
+import { deleteR2Object, getR2SignedPlaybackUrl } from "../services/r2.js";
 import { getServiceSupabaseClient } from "../services/supabase.js";
 import { writeApiAudit } from "../services/audit.js";
 
@@ -375,6 +375,90 @@ export async function recordingRoutes(app: FastifyInstance) {
       });
 
       return { publicationIds: (pubs ?? []).map((p) => p.id) };
+    }
+  );
+
+  /**
+   * Delete a recording (or remove a teacher's own assignment if shared with other teachers).
+   * Cleans up the Cloudflare R2 object when the recording itself is removed.
+   */
+  app.delete(
+    "/api/recordings/:id",
+    { preHandler: [app.authenticate] },
+    async (request, reply) => {
+      const { profile } = request.auth!;
+      const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
+      const supabase = getServiceSupabaseClient();
+
+      const { data: rec } = await supabase
+        .from("recordings")
+        .select("id, institution_id, uploaded_by, original_object_key, title")
+        .eq("id", id)
+        .eq("institution_id", profile.institution_id)
+        .single();
+
+      if (!rec) {
+        return reply.code(404).send({ error: "Recording not found." });
+      }
+
+      if (profile.role === "student") {
+        return reply.code(403).send({ error: "Students cannot delete recordings." });
+      }
+
+      if (profile.role === "peon" && rec.uploaded_by !== profile.id) {
+        return reply.code(403).send({ error: "You can only delete recordings you uploaded." });
+      }
+
+      if (profile.role === "teacher") {
+        const { data: allAssigns } = await supabase
+          .from("recording_assignments")
+          .select("id, teacher_id")
+          .eq("recording_id", rec.id);
+
+        const mine = (allAssigns ?? []).find((a) => a.teacher_id === profile.id);
+        if (!mine && rec.uploaded_by !== profile.id) {
+          return reply.code(403).send({ error: "You are not assigned to this recording." });
+        }
+
+        // If other teachers also have assignments and this teacher didn't upload it, only remove this teacher's assignment.
+        const othersExist = (allAssigns ?? []).some((a) => a.teacher_id !== profile.id);
+        if (othersExist && rec.uploaded_by !== profile.id && mine) {
+          await supabase.from("recording_publications").delete().eq("recording_assignment_id", mine.id);
+          await supabase.from("recording_assignments").delete().eq("id", mine.id);
+          await writeApiAudit({
+            institutionId: profile.institution_id,
+            actorId: profile.id,
+            action: "recording.assignment_deleted",
+            entityType: "recording_assignment",
+            entityId: mine.id,
+            meta: { recordingId: rec.id },
+          });
+          return { deleted: "assignment", id: mine.id };
+        }
+      }
+
+      await deleteR2Object(rec.original_object_key).catch(() => {});
+
+      const { error: delErr } = await supabase
+        .from("recordings")
+        .delete()
+        .eq("id", rec.id)
+        .eq("institution_id", profile.institution_id);
+
+      if (delErr) {
+        return reply.code(500).send({ error: delErr.message });
+      }
+
+      await writeApiAudit({
+        institutionId: profile.institution_id,
+        actorId: profile.id,
+        action: "recording.deleted",
+        entityType: "recording",
+        entityId: rec.id,
+        meta: { title: rec.title },
+      });
+
+      return { deleted: "recording", id: rec.id };
     }
   );
 }

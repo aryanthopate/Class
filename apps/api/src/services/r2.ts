@@ -2,6 +2,7 @@ import {
   AbortMultipartUploadCommand,
   CompleteMultipartUploadCommand,
   CreateMultipartUploadCommand,
+  DeleteObjectCommand,
   GetObjectCommand,
   PutObjectCommand,
   S3Client,
@@ -148,4 +149,15 @@ export async function getR2SignedPutUrl(
     ContentType: contentType,
   });
   return getSignedUrl(client, cmd, { expiresIn: expiresInSeconds });
+}
+
+export async function deleteR2Object(key: string): Promise<void> {
+  if (!isR2Configured() || !key) return;
+  const { client, bucket } = getR2Client();
+  await client.send(
+    new DeleteObjectCommand({
+      Bucket: bucket,
+      Key: key,
+    })
+  );
 }

@@ -129,9 +129,16 @@ export default function TeacherStudioPage() {
           setHistory(createEdlHistory({ ...INITIAL_EDL, source: rec.original_object_key }));
         }
 
-        const [{ data: crs }, { data: ls }] = await Promise.all([
+        const token = sessionData.session?.access_token;
+        const [{ data: crs }, { data: ls }, playRes] = await Promise.all([
           supabase.from("courses").select("id, title").order("created_at", { ascending: false }),
-          supabase.from("course_lessons").select("id, title, course_chapters(course_id)").order("sort_order"),
+          supabase.from("course_lessons").select("id, title, course_chapters(course_units(course_id))").order("sort_order"),
+          token
+            ? apiFetch<{ url: string }>(`/api/recordings/${assign.recording_id}/play`, {
+                token,
+                onWakingUp: setWakingUp,
+              }).catch(() => null)
+            : Promise.resolve(null),
         ]);
         const courseList = crs ?? [];
         setCourses(courseList);
@@ -139,21 +146,13 @@ export default function TeacherStudioPage() {
         setLessons(
           (ls ?? []).map((l) => {
             const ch = Array.isArray(l.course_chapters) ? l.course_chapters[0] : l.course_chapters;
-            return { id: l.id, title: l.title, courseId: ch?.course_id ?? "" };
+            const unitRaw = ch && Array.isArray(ch.course_units) ? ch.course_units[0] : ch?.course_units;
+            const unit = Array.isArray(unitRaw) ? unitRaw[0] : unitRaw;
+            return { id: l.id, title: l.title, courseId: unit?.course_id ?? "" };
           })
         );
-
-        const token = sessionData.session?.access_token;
-        if (token) {
-          try {
-            const play = await apiFetch<{ url: string }>(
-              `/api/recordings/${assign.recording_id}/play`,
-              { token, onWakingUp: setWakingUp }
-            );
-            setSignedUrl(play.url);
-          } catch {
-            // Non-fatal
-          }
+        if (playRes?.url) {
+          setSignedUrl(playRes.url);
         }
       }
     }

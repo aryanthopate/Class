@@ -1,19 +1,23 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { HardDrive, Video } from "lucide-react";
+import { HardDrive, Trash2, Video } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
 import { DataTable, type ColumnDef } from "@/components/shared/data-table";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { MetricCard } from "@/components/shared/metric-card";
+import { useToast } from "@/components/shared/toast";
+import { Button } from "@/components/ui/button";
 import { createClient } from "@/lib/supabase/client";
 import { clientEnv } from "@/lib/env";
+import { apiFetch } from "@/lib/api-client";
 
 interface RecMonitorRow {
   id: string;
   title: string;
   classroom: string;
   uploader: string;
+  sizeBytes: number;
   size: string;
   status: string;
 }
@@ -25,17 +29,11 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
 
-const columns: ColumnDef<RecMonitorRow>[] = [
-  { key: "title", header: "Recording", sortable: true, sortValue: (r) => r.title, cell: (r) => <span className="font-medium">{r.title}</span> },
-  { key: "classroom", header: "Classroom", cell: (r) => r.classroom },
-  { key: "uploader", header: "Uploaded By", cell: (r) => r.uploader },
-  { key: "size", header: "Size (R2)", cell: (r) => r.size },
-  { key: "status", header: "Pipeline Status", cell: (r) => <StatusBadge status={r.status} /> },
-];
-
 export default function AdminRecordingsPage() {
+  const { toast } = useToast();
   const [rows, setRows] = useState<RecMonitorRow[]>([]);
   const [totalBytes, setTotalBytes] = useState(0);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!clientEnv.NEXT_PUBLIC_SUPABASE_URL) return;
@@ -58,6 +56,7 @@ export default function AdminRecordingsPage() {
           title: r.title,
           classroom: c?.name ?? "—",
           uploader: p?.full_name ?? "Staff",
+          sizeBytes: bytes,
           size: formatBytes(bytes),
           status: r.status,
         };
@@ -67,6 +66,54 @@ export default function AdminRecordingsPage() {
     }
     void load();
   }, []);
+
+  const handleDelete = async (row: RecMonitorRow) => {
+    if (deletingId) return;
+    setDeletingId(row.id);
+    try {
+      const supabase = createClient();
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData.session?.access_token;
+      if (!token) throw new Error("Not authenticated");
+
+      await apiFetch(`/api/recordings/${row.id}`, { method: "DELETE", token });
+      setRows((prev) => prev.filter((r) => r.id !== row.id));
+      setTotalBytes((prev) => Math.max(0, prev - row.sizeBytes));
+      toast({ title: "Recording deleted from R2 & library", description: row.title, tone: "info" });
+    } catch (err) {
+      toast({
+        title: "Delete failed",
+        description: err instanceof Error ? err.message : "Could not delete recording",
+        tone: "error",
+      });
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  const columns: ColumnDef<RecMonitorRow>[] = [
+    { key: "title", header: "Recording", sortable: true, sortValue: (r) => r.title, cell: (r) => <span className="font-medium">{r.title}</span> },
+    { key: "classroom", header: "Classroom", cell: (r) => r.classroom },
+    { key: "uploader", header: "Uploaded By", cell: (r) => r.uploader },
+    { key: "size", header: "Size (R2)", cell: (r) => r.size },
+    { key: "status", header: "Pipeline Status", cell: (r) => <StatusBadge status={r.status} /> },
+    {
+      key: "actions",
+      header: "",
+      cell: (r) => (
+        <Button
+          variant="ghost"
+          size="xs"
+          disabled={deletingId === r.id}
+          onClick={() => void handleDelete(r)}
+          className="text-[#DC5353] hover:text-[#DC5353]"
+          title="Delete recording"
+        >
+          <Trash2 className="size-3.5" />
+        </Button>
+      ),
+    },
+  ];
 
   return (
     <div>

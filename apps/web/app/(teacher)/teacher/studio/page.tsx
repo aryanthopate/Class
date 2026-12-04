@@ -2,16 +2,20 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Scissors } from "lucide-react";
+import { Scissors, Trash2 } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { EmptyState } from "@/components/shared/states";
+import { useToast } from "@/components/shared/toast";
 import { Button } from "@/components/ui/button";
 import { createClient } from "@/lib/supabase/client";
 import { clientEnv } from "@/lib/env";
+import { apiFetch } from "@/lib/api-client";
 
 export default function TeacherStudioIndexPage() {
-  const [drafts, setDrafts] = useState<Array<{ assignmentId: string; title: string; classroom: string; status: string }>>([]);
+  const { toast } = useToast();
+  const [drafts, setDrafts] = useState<Array<{ assignmentId: string; recordingId: string; title: string; classroom: string; status: string }>>([]);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!clientEnv.NEXT_PUBLIC_SUPABASE_URL) return;
@@ -21,7 +25,7 @@ export default function TeacherStudioIndexPage() {
       if (!userData.user) return;
       const { data } = await supabase
         .from("recording_assignments")
-        .select("id, status, recordings(title, classrooms(name))")
+        .select("id, recording_id, status, recordings(title, classrooms(name))")
         .eq("teacher_id", userData.user.id)
         .in("status", ["accepted", "editing", "ready_to_publish", "published"])
         .order("updated_at", { ascending: false });
@@ -33,6 +37,7 @@ export default function TeacherStudioIndexPage() {
           const cls = Array.isArray(clsRaw) ? clsRaw[0] : clsRaw;
           return {
             assignmentId: d.id,
+            recordingId: d.recording_id,
             title: rec?.title ?? "Untitled Lecture",
             classroom: cls?.name ?? "—",
             status: d.status,
@@ -42,6 +47,29 @@ export default function TeacherStudioIndexPage() {
     }
     void load();
   }, []);
+
+  const handleDelete = async (recordingId: string, assignmentId: string, title: string) => {
+    if (deletingId) return;
+    setDeletingId(assignmentId);
+    try {
+      const supabase = createClient();
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData.session?.access_token;
+      if (!token) throw new Error("Not authenticated");
+
+      await apiFetch(`/api/recordings/${recordingId}`, { method: "DELETE", token });
+      setDrafts((prev) => prev.filter((d) => d.assignmentId !== assignmentId));
+      toast({ title: "Recording deleted", description: title, tone: "info" });
+    } catch (err) {
+      toast({
+        title: "Delete failed",
+        description: err instanceof Error ? err.message : "Could not delete recording",
+        tone: "error",
+      });
+    } finally {
+      setDeletingId(null);
+    }
+  };
 
   return (
     <div>
@@ -68,6 +96,16 @@ export default function TeacherStudioIndexPage() {
                     Open Studio
                   </Button>
                 </Link>
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  disabled={deletingId === d.assignmentId}
+                  onClick={() => void handleDelete(d.recordingId, d.assignmentId, d.title)}
+                  className="text-[#DC5353] hover:text-[#DC5353]"
+                  title="Delete recording"
+                >
+                  <Trash2 className="size-3.5" />
+                </Button>
               </div>
             </div>
           ))}

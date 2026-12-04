@@ -2,13 +2,16 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { Trash2 } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
 import { Tabs } from "@/components/shared/tabs";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { EmptyState } from "@/components/shared/states";
+import { useToast } from "@/components/shared/toast";
 import { Button } from "@/components/ui/button";
 import { createClient } from "@/lib/supabase/client";
 import { clientEnv } from "@/lib/env";
+import { apiFetch } from "@/lib/api-client";
 
 interface InboxItem {
   id: string;
@@ -32,8 +35,10 @@ const INBOX_TABS = [
 ];
 
 export default function TeacherInboxPage() {
+  const { toast } = useToast();
   const [tab, setTab] = useState("all");
   const [items, setItems] = useState<InboxItem[]>([]);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!clientEnv.NEXT_PUBLIC_SUPABASE_URL) return;
@@ -71,6 +76,29 @@ export default function TeacherInboxPage() {
     }
     void load();
   }, []);
+
+  const handleDelete = async (recordingId: string, assignmentId: string, title: string) => {
+    if (deletingId) return;
+    setDeletingId(assignmentId);
+    try {
+      const supabase = createClient();
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData.session?.access_token;
+      if (!token) throw new Error("Not authenticated");
+
+      await apiFetch(`/api/recordings/${recordingId}`, { method: "DELETE", token });
+      setItems((prev) => prev.filter((i) => i.assignmentId !== assignmentId));
+      toast({ title: "Recording removed", description: title, tone: "info" });
+    } catch (err) {
+      toast({
+        title: "Delete failed",
+        description: err instanceof Error ? err.message : "Could not delete recording",
+        tone: "error",
+      });
+    } finally {
+      setDeletingId(null);
+    }
+  };
 
   const filtered =
     tab === "all" ? items : items.filter((i) => i.status === tab);
@@ -115,6 +143,16 @@ export default function TeacherInboxPage() {
                     <Button size="sm">Open Studio</Button>
                   </Link>
                 )}
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={deletingId === item.assignmentId}
+                  onClick={() => void handleDelete(item.id, item.assignmentId, item.title)}
+                  className="text-[#DC5353] hover:text-[#DC5353]"
+                  title="Delete recording"
+                >
+                  <Trash2 className="size-4" />
+                </Button>
               </div>
             </div>
           ))}

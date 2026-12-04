@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
-import { CheckCircle2, RotateCcw, Scissors, XCircle } from "lucide-react";
+import { CheckCircle2, RotateCcw, Scissors, Trash2, XCircle } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
 import { VideoPreview } from "@/components/shared/video-preview";
 import { StatusBadge } from "@/components/shared/status-badge";
@@ -17,6 +17,7 @@ import { apiFetch } from "@/lib/api-client";
 
 export default function TeacherRecordingDetailPage() {
   const params = useParams<{ id: string }>();
+  const router = useRouter();
   const { toast } = useToast();
 
   const [assignmentId, setAssignmentId] = useState<string | null>(null);
@@ -118,6 +119,32 @@ export default function TeacherRecordingDetailPage() {
     }
   };
 
+  const handleDeleteRecording = async () => {
+    setLoading(true);
+    try {
+      const supabase = createClient();
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData.session?.access_token;
+      if (!token) throw new Error("Not authenticated");
+
+      await apiFetch(`/api/recordings/${params.id}`, {
+        method: "DELETE",
+        token,
+        onWakingUp: setWakingUp,
+      });
+      toast({ title: "Recording deleted", tone: "info" });
+      router.push("/teacher/inbox");
+    } catch (err) {
+      toast({
+        title: "Delete failed",
+        description: err instanceof Error ? err.message : "Could not delete recording",
+        tone: "error",
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
     <div>
       <PageHeader
@@ -139,6 +166,16 @@ export default function TeacherRecordingDetailPage() {
                 </Button>
               </Link>
             )}
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={loading}
+              onClick={() => void handleDeleteRecording()}
+              className="text-[#DC5353] hover:text-[#DC5353]"
+            >
+              <Trash2 className="size-4" />
+              Delete
+            </Button>
           </div>
         }
       />
