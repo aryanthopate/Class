@@ -122,11 +122,9 @@ export default function StudentAssignmentsPage() {
                   status={a.marks !== null ? "approved" : a.submitted ? "uploaded" : "pending"}
                   label={a.marks !== null ? "Graded" : a.submitted ? "Submitted" : "Pending"}
                 />
-                {!a.submitted && (
-                  <Button size="xs" onClick={() => setActiveId(a.id)}>
-                    Submit
-                  </Button>
-                )}
+                <Button size="xs" variant={a.submitted ? "outline" : "default"} onClick={() => setActiveId(a.id)}>
+                  {a.submitted ? "Edit / Resubmit" : "Submit"}
+                </Button>
               </div>
             </div>
           ))}

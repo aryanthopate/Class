@@ -47,6 +47,26 @@ export async function quizRoutes(app: FastifyInstance) {
         return reply.code(403).send({ error: "You are not enrolled in this classroom." });
       }
 
+      const { data: existingInProgress } = await supabase
+        .from("quiz_attempts")
+        .select("id, attempt_number, started_at, expires_at")
+        .eq("quiz_id", quiz.id)
+        .eq("student_id", profile.id)
+        .eq("status", "in_progress")
+        .gt("expires_at", new Date().toISOString())
+        .order("started_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (existingInProgress) {
+        const { data: questions } = await supabase
+          .from("quiz_questions")
+          .select("id, question_type, prompt, marks, sort_order, quiz_options(id, label, sort_order)")
+          .eq("quiz_id", quiz.id)
+          .order("sort_order", { ascending: true });
+        return { attempt: existingInProgress, questions: questions ?? [] };
+      }
+
       const { count } = await supabase
         .from("quiz_attempts")
         .select("id", { count: "exact", head: true })
