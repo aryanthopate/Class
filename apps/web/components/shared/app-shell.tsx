@@ -53,8 +53,7 @@ function AppShellInner({
       const supabase = createClient();
       await supabase.auth.signOut();
     }
-    router.push("/sign-in");
-    router.refresh();
+    window.location.assign("/sign-in");
   };
 
   const flatItems = nav.groups.flatMap((g) => g.items);
