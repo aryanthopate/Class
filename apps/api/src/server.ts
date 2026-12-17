@@ -13,6 +13,7 @@ import { adminRoutes } from "./routes/admin.js";
 import { quizRoutes } from "./routes/quizzes.js";
 import { onboardingRoutes } from "./routes/onboarding.js";
 import { liveRoutes } from "./routes/live.js";
+import { assignmentRoutes } from "./routes/assignments.js";
 
 export async function buildServer() {
   const env = getApiEnv();
@@ -49,6 +50,7 @@ export async function buildServer() {
   await app.register(quizRoutes);
   await app.register(onboardingRoutes);
   await app.register(liveRoutes);
+  await app.register(assignmentRoutes);
 
   return app;
 }
