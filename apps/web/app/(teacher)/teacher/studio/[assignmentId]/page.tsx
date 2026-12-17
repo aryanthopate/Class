@@ -76,6 +76,7 @@ export default function TeacherStudioPage() {
 
   const [history, setHistory] = useState(() => createEdlHistory(INITIAL_EDL));
   const [signedUrl, setSignedUrl] = useState<string | null>(null);
+  const [sourceDuration, setSourceDuration] = useState<number>(2700);
   const [classroomId, setClassroomId] = useState<string | undefined>();
   const [editId, setEditId] = useState<string | null>(null);
   const [title, setTitle] = useState("AI Video Studio");
@@ -160,7 +161,7 @@ export default function TeacherStudioPage() {
   }, [params.assignmentId]);
 
   const edl = history.present;
-  const effectiveSec = getEffectiveDuration(edl, 2700);
+  const effectiveSec = getEffectiveDuration(edl, sourceDuration);
 
   const handleSaveDraft = async (): Promise<string | null> => {
     try {
@@ -386,6 +387,14 @@ export default function TeacherStudioPage() {
             title={`Studio Preview · Effective duration ${Math.floor(effectiveSec / 60)}m ${Math.round(effectiveSec % 60)}s`}
             edl={edl}
             applyEdl={previewCuts}
+            onDurationLoaded={(dur) => {
+              setSourceDuration(dur);
+              if (history.present.trim.end === 2700 || history.present.trim.end > dur) {
+                setHistory((h) =>
+                  pushEdlState(h, setTrim(h.present, h.present.trim.start, dur))
+                );
+              }
+            }}
           />
 
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card p-4">

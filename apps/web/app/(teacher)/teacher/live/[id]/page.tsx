@@ -32,6 +32,7 @@ export default function TeacherLiveRoomPage() {
   const [recording, setRecording] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
   const [recordedBlob, setRecordedBlob] = useState<Blob | null>(null);
+  const [recordedPreviewUrl, setRecordedPreviewUrl] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -96,27 +97,47 @@ export default function TeacherLiveRoomPage() {
       });
       streamRef.current = displayStream;
       chunksRef.current = [];
+      if (recordedPreviewUrl) {
+        URL.revokeObjectURL(recordedPreviewUrl);
+        setRecordedPreviewUrl(null);
+      }
       setRecordedBlob(null);
       setElapsedSec(0);
 
       const mimeType = MediaRecorder.isTypeSupported("video/webm;codecs=vp9")
         ? "video/webm;codecs=vp9"
-        : "video/webm";
-      const mr = new MediaRecorder(displayStream, { mimeType });
+        : MediaRecorder.isTypeSupported("video/webm")
+          ? "video/webm"
+          : "";
+      const mr = mimeType
+        ? new MediaRecorder(displayStream, { mimeType })
+        : new MediaRecorder(displayStream);
       recorderRef.current = mr;
 
       mr.ondataavailable = (e) => {
         if (e.data.size > 0) chunksRef.current.push(e.data);
       };
       mr.onstop = () => {
-        const blob = new Blob(chunksRef.current, { type: "video/webm" });
-        setRecordedBlob(blob);
+        const blob = new Blob(chunksRef.current, { type: mimeType || "video/webm" });
+        if (blob.size > 0) {
+          setRecordedBlob(blob);
+          setRecordedPreviewUrl(URL.createObjectURL(blob));
+        }
         setRecording(false);
         if (timerRef.current) clearInterval(timerRef.current);
         streamRef.current?.getTracks().forEach((t) => t.stop());
       };
 
-      mr.start(1000);
+      const videoTrack = displayStream.getVideoTracks()[0];
+      if (videoTrack) {
+        videoTrack.onended = () => {
+          if (recorderRef.current && recorderRef.current.state !== "inactive") {
+            recorderRef.current.stop();
+          }
+        };
+      }
+
+      mr.start(500);
       setRecording(true);
       timerRef.current = setInterval(() => setElapsedSec((s) => s + 1), 1000);
       toast({ title: "Live class recording started", tone: "info" });
@@ -130,7 +151,15 @@ export default function TeacherLiveRoomPage() {
   };
 
   const stopRecording = () => {
-    recorderRef.current?.stop();
+    const mr = recorderRef.current;
+    if (mr && mr.state !== "inactive") {
+      try {
+        mr.requestData();
+      } catch {
+        // Ignore if not supported in state
+      }
+      mr.stop();
+    }
     toast({ title: "Recording stopped — ready to save to Studio", tone: "success" });
   };
 
@@ -232,16 +261,26 @@ export default function TeacherLiveRoomPage() {
       />
 
       {recordedBlob && !recording && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50/70 p-3 text-xs dark:border-emerald-900 dark:bg-emerald-950/30">
-          <div className="flex items-center gap-2">
-            <UploadCloud className="size-4 text-emerald-600" />
-            <span>
-              Recorded {(recordedBlob.size / (1024 * 1024)).toFixed(2)} MB ({mm}:{ss}). Save it to Cloudflare R2 to edit & assign to a course.
-            </span>
+        <div className="space-y-3 rounded-lg border border-emerald-200 bg-emerald-50/70 p-3 text-xs dark:border-emerald-900 dark:bg-emerald-950/30">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <UploadCloud className="size-4 text-emerald-600" />
+              <span>
+                Recorded {(recordedBlob.size / (1024 * 1024)).toFixed(2)} MB ({mm}:{ss}). Save it to Cloudflare R2 to edit &amp; assign to a course.
+              </span>
+            </div>
+            <Button size="sm" disabled={saving} onClick={() => void saveAndOpenStudio()}>
+              {saving ? "Saving..." : "Save & Open in Studio"}
+            </Button>
           </div>
-          <Button size="sm" disabled={saving} onClick={() => void saveAndOpenStudio()}>
-            {saving ? "Saving..." : "Save & Open in Studio"}
-          </Button>
+          {recordedPreviewUrl && (
+            <video
+              src={recordedPreviewUrl}
+              controls
+              playsInline
+              className="max-h-56 w-full rounded-md bg-black"
+            />
+          )}
         </div>
       )}
 

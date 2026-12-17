@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { BookMarked, Plus } from "lucide-react";
+import Link from "next/link";
+import { ArrowRight, BookMarked, Plus, Trash2 } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { EmptyState } from "@/components/shared/states";
@@ -84,6 +85,17 @@ export default function TeacherCoursesPage() {
     void load();
   };
 
+  const handleDelete = async (id: string, courseTitle: string) => {
+    const supabase = createClient();
+    const { error } = await supabase.from("courses").delete().eq("id", id);
+    if (error) {
+      toast({ title: "Delete failed", description: error.message, tone: "error" });
+      return;
+    }
+    setCourses((prev) => prev.filter((c) => c.id !== id));
+    toast({ title: "Course deleted", description: courseTitle, tone: "info" });
+  };
+
   return (
     <div>
       <PageHeader
@@ -103,15 +115,34 @@ export default function TeacherCoursesPage() {
       ) : (
         <div className="grid gap-4 sm:grid-cols-2">
           {courses.map((c) => (
-            <div key={c.id} className="rounded-lg border border-border bg-card p-5">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <BookMarked className="size-4 text-primary" />
-                  <h3 className="text-sm font-semibold">{c.title}</h3>
+            <div key={c.id} className="flex flex-col justify-between gap-4 rounded-lg border border-border bg-card p-5">
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <BookMarked className="size-4 shrink-0 text-primary" />
+                    <h3 className="truncate text-sm font-semibold">{c.title}</h3>
+                  </div>
+                  <StatusBadge status={c.status} />
                 </div>
-                <StatusBadge status={c.status} />
+                <p className="mt-1.5 text-xs text-muted-foreground">{c.classroom}</p>
               </div>
-              <p className="mt-1.5 text-xs text-muted-foreground">{c.classroom}</p>
+              <div className="flex items-center justify-between gap-2 border-t border-border pt-3">
+                <Link href={`/teacher/courses/${c.id}`}>
+                  <Button size="xs" variant="outline">
+                    Manage Curriculum
+                    <ArrowRight className="size-3.5" />
+                  </Button>
+                </Link>
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  className="text-[#DC5353] hover:text-[#DC5353]"
+                  onClick={() => void handleDelete(c.id, c.title)}
+                  title="Delete course"
+                >
+                  <Trash2 className="size-3.5" />
+                </Button>
+              </div>
             </div>
           ))}
         </div>

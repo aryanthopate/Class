@@ -164,6 +164,45 @@ export async function recordingRoutes(app: FastifyInstance) {
               .maybeSingle();
             authorized = Boolean(member);
           }
+
+          if (!authorized) {
+            const lessonIds = pubs
+              .filter((p) => p.target_type === "course_lesson" && p.target_id)
+              .map((p) => p.target_id as string);
+            if (lessonIds.length > 0) {
+              const { data: lessons } = await supabase
+                .from("course_lessons")
+                .select("id, course_chapters(course_units(courses(id, classroom_id, visibility)))")
+                .in("id", lessonIds);
+
+              for (const l of lessons ?? []) {
+                const ch = Array.isArray(l.course_chapters) ? l.course_chapters[0] : l.course_chapters;
+                const unitRaw = ch && Array.isArray(ch.course_units) ? ch.course_units[0] : ch?.course_units;
+                const unit = Array.isArray(unitRaw) ? unitRaw[0] : unitRaw;
+                const crsRaw = unit && Array.isArray(unit.courses) ? unit.courses[0] : unit?.courses;
+                const crs = Array.isArray(crsRaw) ? crsRaw[0] : crsRaw;
+                if (!crs) continue;
+                if (crs.visibility === "institution") {
+                  authorized = true;
+                  break;
+                }
+                if (crs.classroom_id) {
+                  const { data: member } = await supabase
+                    .from("classroom_members")
+                    .select("id")
+                    .eq("student_id", profile.id)
+                    .eq("classroom_id", crs.classroom_id)
+                    .eq("status", "approved")
+                    .limit(1)
+                    .maybeSingle();
+                  if (member) {
+                    authorized = true;
+                    break;
+                  }
+                }
+              }
+            }
+          }
         }
       }
 
@@ -375,6 +414,87 @@ export async function recordingRoutes(app: FastifyInstance) {
       });
 
       return { publicationIds: (pubs ?? []).map((p) => p.id) };
+    }
+  );
+
+  /**
+   * List published lecture videos attached to lessons of a course.
+   */
+  app.get(
+    "/api/courses/:courseId/videos",
+    { preHandler: [app.authenticate] },
+    async (request, reply) => {
+      const { profile } = request.auth!;
+      const { courseId } = z.object({ courseId: z.string().uuid() }).parse(request.params);
+      const supabase = getServiceSupabaseClient();
+
+      const { data: course } = await supabase
+        .from("courses")
+        .select("id, institution_id, classroom_id, status, visibility")
+        .eq("id", courseId)
+        .eq("institution_id", profile.institution_id)
+        .single();
+
+      if (!course) {
+        return reply.code(404).send({ error: "Course not found." });
+      }
+
+      if (profile.role === "student") {
+        if (course.status !== "published") {
+          return reply.code(403).send({ error: "Course is not published." });
+        }
+        let enrolled = course.visibility === "institution";
+        if (!enrolled && course.classroom_id) {
+          const { data: m } = await supabase
+            .from("classroom_members")
+            .select("id")
+            .eq("classroom_id", course.classroom_id)
+            .eq("student_id", profile.id)
+            .eq("status", "approved")
+            .maybeSingle();
+          enrolled = Boolean(m);
+        }
+        if (!enrolled) {
+          return reply.code(403).send({ error: "Not enrolled in this course." });
+        }
+      }
+
+      const { data: units } = await supabase
+        .from("course_units")
+        .select("course_chapters(course_lessons(id))")
+        .eq("course_id", courseId);
+
+      const lessonIds: string[] = [];
+      for (const u of units ?? []) {
+        const chs = Array.isArray(u.course_chapters) ? u.course_chapters : [];
+        for (const ch of chs) {
+          const ls = Array.isArray(ch.course_lessons) ? ch.course_lessons : [];
+          for (const l of ls) {
+            if (l.id) lessonIds.push(l.id);
+          }
+        }
+      }
+
+      if (lessonIds.length === 0) return { videos: [] };
+
+      const { data: pubs } = await supabase
+        .from("recording_publications")
+        .select("target_id, recording_id, title, recordings(title)")
+        .eq("target_type", "course_lesson")
+        .in("target_id", lessonIds)
+        .is("unpublished_at", null)
+        .neq("visibility", "private");
+
+      const videos = (pubs ?? []).map((p) => {
+        const r = Array.isArray(p.recordings) ? p.recordings[0] : p.recordings;
+        return {
+          lessonId: p.target_id as string,
+          recordingId: p.recording_id,
+          title: p.title ?? r?.title ?? "Watch Lecture",
+        };
+      });
+
+      return { videos };
     }
   );
 

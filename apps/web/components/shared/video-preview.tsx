@@ -11,6 +11,7 @@ export function VideoPreview({
   applyEdl = true,
   initialTime = 0,
   onTimeUpdate,
+  onDurationLoaded,
   vttUrl,
   className,
 }: {
@@ -20,11 +21,13 @@ export function VideoPreview({
   applyEdl?: boolean;
   initialTime?: number;
   onTimeUpdate?: (seconds: number) => void;
+  onDurationLoaded?: (durationSec: number) => void;
   vttUrl?: string | null;
   className?: string;
 }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [playbackRate, setPlaybackRate] = useState(1);
+  const [durationSec, setDurationSec] = useState(0);
 
   useEffect(() => {
     const el = videoRef.current;
@@ -71,6 +74,13 @@ export function VideoPreview({
           src={src}
           controls
           playsInline
+          onLoadedMetadata={() => {
+            const d = videoRef.current?.duration;
+            if (d && Number.isFinite(d) && d > 0) {
+              setDurationSec(Math.round(d));
+              onDurationLoaded?.(Math.round(d));
+            }
+          }}
           onTimeUpdate={handleTimeUpdate}
           className="aspect-video w-full bg-black"
           title={title}
@@ -85,7 +95,14 @@ export function VideoPreview({
         </div>
       )}
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 bg-slate-900 px-3 py-2 text-xs text-slate-300">
-        <span className="truncate font-medium">{title ?? "Lecture Player"}</span>
+        <span className="truncate font-medium">
+          {title ?? "Lecture Player"}
+          {durationSec > 0 && (
+            <span className="ml-2 text-slate-400 tabular-nums">
+              ({Math.floor(durationSec / 60)}:{String(durationSec % 60).padStart(2, "0")})
+            </span>
+          )}
+        </span>
         <div className="flex items-center gap-1.5">
           {[1, 1.25, 1.5, 2].map((rate) => (
             <button
